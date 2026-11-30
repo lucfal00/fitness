@@ -260,6 +260,13 @@ Object.assign(FIGURES, {
       [102, 30.4, 100, 42.2, 96, 76, 94.5, 54, 107.5, 52.8, 93.9, 53.7, 106.9, 53.2, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120],
       [102, 30.4, 100, 42.2, 96, 76, 112.9, 43.6, 125.9, 44.9, 112.8, 44.2, 125.7, 46, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120],
       [102, 30.4, 100, 42.2, 96, 76, 112.9, 43.6, 125.9, 44.9, 112.8, 44.2, 125.7, 46, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120]] },
+  // band fly (front view), same band around the upper back to the wrist cuffs: arms open to the sides at chest height,
+  // elbows a little bent, then the hands come together in front of the chest (the arms point forward, so they look short)
+  croci_elastico: { view: 'front', cycle: true, ms: 1000, tempo: [1, 0.4, 1.5],
+    props: { ties: [['SR', 'WR'], ['SL', 'WL']], wrist: true }, k: [
+      front({ EL: [58, 45, 0], WL: [43, 50, 0], ER: [122, 45, 0], WR: [137, 50, 0] }),
+      front({ EL: [72, 49, 0], WL: [86, 51, 0], ER: [108, 49, 0], WR: [94, 51, 0] }),
+      front({ EL: [72, 49, 0], WL: [86, 51, 0], ER: [108, 49, 0], WR: [94, 51, 0] })] },
   // hamstring curl: shoulders down, hips up, heels on the discs slide out slowly and pull back in
   curl_femorali_dischi: { view: 'side', rig: true, cycle: true, ms: 1000, tempo: [1.6, 1.1, 0.4],
     props: { discs: true }, k: [
@@ -300,7 +307,9 @@ export function figureOf(doc, exId, note = '') {
   }
   // equipment named in the note is drawn on the body (side view only): "con gilet", "cavigliere", "fascia", "polsiere"
   const gear = { vest: /gilet/i, ankle: /caviglier/i, knee: /\bfasci[ae]\b/i, wrist: /polsier/i };
-  const worn = Object.fromEntries(Object.entries(gear).filter(([, re]) => re.test(note)).map(([k]) => [k, true]));
+  // not when the note says it is off or for later: "senza gilet", "poi indossa il gilet", "togli le cavigliere"
+  const on = String(note).replace(/\b(?:senza|indossa|togli|metti|rimetti)\s+(?:(?:il|lo|la|le|i|gli|l’|l')\s*)?\S+/gi, '');
+  const worn = Object.fromEntries(Object.entries(gear).filter(([, re]) => re.test(on)).map(([k]) => [k, true]));
   if (out && out.view === 'side' && Object.keys(worn).length) out = { ...out, props: { ...out.props, ...worn } };
   if (!out?.cycle || out.tempo || !/indietro|antiorario/i.test(note)) return out;
   return { ...out, k: [...out.k].reverse(), ...(out.alt ? { alt: { ...out.alt, k: [...out.alt.k].reverse() } } : {}) };

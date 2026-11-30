@@ -80,7 +80,7 @@
 /* ---- Base ----------------------------------------------------------- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }   /* no zoom on a double tap; pinch still works */
 body {
   margin: 0;
   background: var(--bg);

@@ -149,7 +149,8 @@ const BODY = [
   // with bands hooked to wrist cuffs, discs or a sofa (nothing held in the hand)
   // counted by repetitions (in a timed day they still run for the seconds the day gives them)
   ['spinta_petto_elastico', 'Spinta per il petto con elastico', 'petto', ['tricipiti', 'spalle'], 'reps'],
-  ['alzata_laterale_un_braccio', 'Alzata laterale con elastico, un braccio', 'spalle', [], 'reps'],
+  ['croci_elastico', 'Croci per il petto con elastico', 'petto', ['spalle'], 'reps'],
+  ['alzata_laterale_un_braccio','Alzata laterale con elastico, un braccio', 'spalle', [], 'reps'],
   ['curl_bicipiti_un_braccio', 'Curl bicipiti con elastico, un braccio', 'bicipiti', [], 'reps'],
   ['rematore_seduto_elastico', 'Rematore seduto con elastico', 'dorso', ['bicipiti'], 'reps'],
   ['kickback_elastico', 'Kickback tricipiti con elastico', 'tricipiti', [], 'reps'],

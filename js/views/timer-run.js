@@ -390,7 +390,7 @@ function setLabel(s, w) {
 }
 
 /** Sheet to record what was really done in set w: repetitions (or seconds) and kg, with − / +. Saved at once on that
- *  set and on the sets of the exercise not done yet, so the rest of the workout and the next time start from it. */
+ *  set (and the same set of the other side); the next time starts from it. */
 function openEdit(w) {
   const doc = getDoc();
   const s = session();
@@ -410,7 +410,7 @@ function openEdit(w) {
   const { box, close } = openSheet(`<h2>${esc([setLabel(s, w), ex?.name ?? 'Esercizio'].filter(Boolean).join(' · '))}</h2>
     <p class="muted ed-sub">Cosa hai fatto davvero${prev?.done ? ` · la volta scorsa ${esc(setValue(prev, w.kind))}` : ''}</p>
     ${row('n', time ? 'Secondi' : 'Ripetizioni', time ? 's' : 'rip')}${row('kg', 'Peso', 'kg')}
-    <p class="muted ed-sub">Vale anche per le serie che restano di questo esercizio.</p>
+    ${otherSide(s.items, w.i) >= 0 ? '<p class="muted ed-sub">Vale anche per la stessa serie dell’altro lato.</p>' : ''}
     <button type="button" class="btn primary" data-e="save">Salva</button>
     <button type="button" class="btn center" data-e="cancel">Annulla</button>`);
   const read = () => {
@@ -441,19 +441,31 @@ function openEdit(w) {
   });
 }
 
+/** Side of an item from its note ("Braccio sinistro", "Gamba destra avanti"): 'l', 'r' or ''. */
+const sideOf = (it) => (/sinistr/i.test(it?.note ?? '') ? 'l' : /destr/i.test(it?.note ?? '') ? 'r' : '');
+
+/** The other side of item i: the nearest item of the same exercise and part with the opposite side, or -1. */
+function otherSide(items, i) {
+  const side = sideOf(items[i]);
+  if (!side) return -1;
+  const same = (it) => it.ex === items[i].ex && (it.part ?? 'main') === (items[i].part ?? 'main');
+  const js = items.map((it, j) => (j !== i && same(it) && sideOf(it) && sideOf(it) !== side ? j : -1)).filter((j) => j >= 0);
+  return js.sort((a, b) => Math.abs(a - i) - Math.abs(b - i))[0] ?? -1;
+}
+
+/** Saves set w as really done; only that set changes (the next one may differ), and the same set on the other side. */
 function saveEdit(w, time, v) {
   if (isReadOnly()) return;
   updateSession(st.sid, (s) => {
-    const sets = s.items[w.i]?.sets;
-    if (!sets?.[w.set]) return;
-    const kind = !!sets[w.set].w;
-    sets.forEach((x, j) => {
-      if (j !== w.set && (j < w.set || x.done || !!x.w !== kind)) return;
+    if (!s.items[w.i]?.sets?.[w.set]) return;
+    const o = otherSide(s.items, w.i);
+    for (const x of [s.items[w.i].sets[w.set], o >= 0 ? s.items[o].sets?.[w.set] : null]) {
+      if (!x) continue;
       if (time) x.sec = v.n || null;
       else x.reps = v.n;
       x.kg = v.kg || null;
       delete x.tag;
-    });
+    }
   });
   const cur = st.steps[st.idx];
   const running = cur?.type === 'work' && !st.held && !st.paused;

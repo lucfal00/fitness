@@ -64,7 +64,8 @@ export function timerSteps(t) {
  * { type: 'work', i, part, round: 0, set (index in the item's sets), kind: 'reps' | 'time', sec } — reps sets have sec 0
  * and wait for "Fatto"; timed sets of the workout wait for "Via"; warm-up and cool-down sets run on their own.
  * { type: 'rest', part, round: 0, sec } — between two sets the item's rest (default `rest` in the workout, 0 in warm-up
- * and cool-down); after its last set the item's `next` pause (to change equipment), else its rest. No pause at the end.
+ * and cool-down); after its last set the item's `next` pause (to change equipment), else its rest. No pause at the end
+ * nor between the warm-up and the workout.
  */
 export function guidedSteps(items, { rest = 90 } = {}) {
   const steps = [];
@@ -80,7 +81,9 @@ export function guidedSteps(items, { rest = 90 } = {}) {
       if (time && !sec) return;
       steps.push({ type: 'work', i, part, round: 0, set: j, kind: time ? 'time' : 'reps', sec });
       const last = j === it.sets.length - 1;
-      const pause = last ? (n === order.length - 1 ? 0 : after) : between;
+      // straight from the warm-up into the workout: no pause between them
+      const into = order[n + 1] && part === 'warm' && (order[n + 1].it.part ?? 'main') !== 'warm';
+      const pause = last ? (n === order.length - 1 || into ? 0 : after) : between;
       if (pause > 0) steps.push({ type: 'rest', part, round: 0, sec: pause });
     });
   });

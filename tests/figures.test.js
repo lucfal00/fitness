@@ -102,6 +102,8 @@ test('the note adds the equipment worn', () => {
   assert.deepEqual(figureOf(D, 'lib_squat_corpo_libero', 'Con gilet e fascia sopra le ginocchia').props, { vest: true, knee: true });
   assert.deepEqual(figureOf(D, 'lib_dead_bug', 'Con cavigliere').props, { ankle: true });
   assert.equal(figureOf(D, 'lib_squat_corpo_libero', 'Braccia avanti').props, undefined);
+  assert.deepEqual(figureOf(D, 'lib_curl_femorali_dischi', 'Senza gilet · talloni sui dischi').props, { discs: true });
+  assert.equal(figureOf(D, 'lib_calf_corpo_libero', 'Su e giù · poi indossa il gilet').props?.vest, undefined);
   assert.equal(figureOf(D, 'lib_y_prona', 'Con gilet').props, undefined);   // top view: no equipment drawn
   const row = figureOf(D, 'lib_rematore_seduto_elastico', 'Gilet addosso');
   assert.deepEqual(row.props, { ties: [['Fb', 'Wb'], ['Fa', 'Wa']], wrist: true, vest: true });

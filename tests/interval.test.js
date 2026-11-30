@@ -111,6 +111,10 @@ test('guidedSteps: every set of an exercise in a row, rests between, the change 
   assert.equal(cueText(s, 3, (i) => items[i].ex), 'Serie 2');
   assert.equal(cueText(s, 1, (i) => items[i].ex, undefined, 'Allenamento'), 'Allenamento. Prossimo: squat');
   assert.deepEqual(guidedSteps([{ ex: 'a', sets: [set({ reps: 5 })] }]).map((x) => x.type), ['work']);   // no pause at the end
+  // straight from the warm-up into the workout, even when the last warm-up item has a rest
+  const w = guidedSteps([{ ex: 'a', part: 'warm', rest: 30, sets: [set({ sec: 20 })] },
+    { ex: 'b', part: 'warm', rest: 30, sets: [set({ sec: 20 })] }, { ex: 'c', sets: [set({ reps: 5 })] }]);
+  assert.deepEqual(w.map((x) => x.sec), [20, 30, 20, 0]);
 });
 
 test('advance: stops at a step that waits for the user, marking the sets done on the way', () => {
