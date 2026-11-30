@@ -1,7 +1,7 @@
 // Persistence: the only module that touches localStorage.
 // Emits 'change' (detail { kind, id }) after data mutations and 'sync' when sync status or the banner changes.
 import {
-  emptyDoc, newId, todayKey, fromKey, isScheda, isDate, lastSessionOf,
+  emptyDoc, newId, todayKey, fromKey, isScheda, isDate, lastSessionOf, lastSetsOf,
 } from './logic.js';
 import { validateDoc, mergeDocs, cleanProfile } from './merge.js';
 import { isTimed } from './interval.js';
@@ -326,10 +326,16 @@ export function saveScheda(f) {
   return id;
 }
 
-/** Day type fields: mode 'timer' with rounds (1–99), roundRest and coolRest (0–3600 s), or a normal day (fields removed). */
+/** Day type fields: mode 'timer' with rounds (1–99), roundRest and coolRest (0–3600 s), 'guided' (a normal day played
+ *  full screen, set by set), or a normal day (fields removed). */
 function setMode(t, { mode, rounds, roundRest, coolRest }) {
   if (mode === undefined) return;
-  if (mode === 'timer') {
+  if (mode === 'guided') {
+    t.mode = 'guided';
+    delete t.rounds;
+    delete t.roundRest;
+    delete t.coolRest;
+  } else if (mode === 'timer') {
     Object.assign(t, {
       mode: 'timer',
       rounds: Math.min(99, Math.max(1, Math.round(Number(rounds)) || 1)),
@@ -452,9 +458,13 @@ const targetSet = (s) => ({
   w: !!s.w, kg: s.kg ?? null, reps: s.reps?.[0] ?? null, sec: s.sec ?? null, km: s.km ?? null,
 });
 
-/** Session items from a day template. Each set starts from what was done the last time this same day was trained
- *  (same exercise, same set position, done sets only); otherwise from the template's targets. Other days and schede
- *  are never looked at. */
+/** A done set b can stand in for target t: same kind (warm-up or working) and the same measure (repetitions, seconds,
+ *  distance), so a set of an old timed workout never fills a set by repetitions. */
+const sameMeasure = (b, t) => !!b?.done && !!b.w === !!t.w
+  && (t.reps != null ? b.reps != null : t.sec != null && t.km == null ? b.sec != null : true);
+
+/** Session items from a day template. Each set starts from what was done the last time this exercise was trained, on
+ *  any day or scheda (same set position, done sets of the same measure only); otherwise from the template's targets. */
 function buildItems(tpl, done) {
   if (!tpl) return [];
   if (isTimed(tpl)) {                              // timed day: the planned seconds, one set per round (main) or one
@@ -463,26 +473,26 @@ function buildItems(tpl, done) {
       sets: item.sets.map((x) => ({ w: false, kg: null, reps: null, sec: x.sec ?? null, km: null, rpe: null, done })),
     }));
   }
-  const last = lastSessionOf(doc, tpl.id);
-  const used = new Set();
-  return tpl.items.map((item, i) => {
-    let prev = last?.items[i]?.ex === item.ex && !used.has(i) ? i : -1;
-    if (prev < 0) prev = last ? last.items.findIndex((o, k) => o.ex === item.ex && !used.has(k)) : -1;
-    if (prev >= 0) used.add(prev);
-    const before = prev >= 0 ? last.items[prev].sets : [];
+  const seen = new Map();                          // occurrences of each exercise so far (two sides = two items)
+  return tpl.items.map((item) => {
+    const occ = seen.get(item.ex) ?? 0;
+    seen.set(item.ex, occ + 1);
+    const before = lastSetsOf(doc, item.ex, { occ }) ?? [];
     const out = {
       ex: item.ex,
       group: item.group ?? null,
       note: item.note ?? '',
       sets: item.sets.map((t, j) => {
         const b = before[j];
-        const v = b?.done && !!b.w === !!t.w
+        const v = sameMeasure(b, targetSet(t))
           ? { w: !!t.w, kg: b.kg ?? null, reps: b.reps ?? null, sec: b.sec ?? null, km: b.km ?? null }
           : targetSet(t);
         return { ...v, rpe: null, done };
       }),
     };
     if (item.rest != null) out.rest = item.rest;
+    if (item.part && item.part !== 'main') out.part = item.part;
+    if (item.next != null) out.next = item.next;
     return out;
   });
 }
@@ -495,7 +505,7 @@ export function startSession({ date = todayKey(), tpl = null } = {}) {
   const ts = now();
   doc.sessions.push({
     id, date, start: ts, end: null, tpl: t ? t.id : null, rot: null, rpe: null, note: '',
-    deleted: false, updatedAt: ts, items: buildItems(t, false), ...(isTimed(t) ? { mode: 'timer' } : {}),
+    deleted: false, updatedAt: ts, items: buildItems(t, false), ...(isTimed(t) ? { mode: 'timer' } : t?.mode === 'guided' ? { mode: 'guided' } : {}),
   });
   save('session', id);
   return id;

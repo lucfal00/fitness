@@ -148,8 +148,8 @@ export function recordSummary(doc, exId) {
   }
   if (ex.kind === 'body') {
     return ex.measure === 'time' ? (r.maxSec != null ? `${fmtNum(r.maxSec)} s max` : '')
-      : [r.maxReps != null ? `${fmtNum(r.maxReps)} rip max` : null, r.e1rm != null ? `1RM ${fmtKg(r.e1rm)} kg` : null]
-        .filter(Boolean).join(' · ');
+      : [r.maxReps != null ? `${fmtNum(r.maxReps)} rip max` : null, r.e1rm != null ? `1RM ${fmtKg(r.e1rm)} kg` : null,
+        r.maxReps == null && r.maxSec != null ? `${fmtNum(r.maxSec)} s max` : null].filter(Boolean).join(' · ');
   }
   if (ex.kind === 'cardio') {
     return [r.maxKm != null ? `${fmtNum(r.maxKm)} km max` : null, r.bestPace != null ? `${pace(r.bestPace, 1)}/km` : null]
@@ -173,7 +173,7 @@ export function trainedIn(doc, from, to) {
 function setText(ex, s) {
   if (ex.kind === 'weight') return `${s.kg != null ? fmtKg(s.kg) : '–'}×${s.reps ?? '–'}`;
   if (ex.kind === 'body') {
-    const base = ex.measure === 'time' ? `${s.sec ?? '–'} s` : `${s.reps ?? '–'}`;
+    const base = ex.measure === 'time' || (s.reps == null && s.sec != null) ? `${s.sec ?? '–'} s` : `${s.reps ?? '–'}`;   // old timed sets: seconds
     return s.kg ? `${base} (+${fmtKg(s.kg)} kg)` : base;
   }
   if (ex.kind === 'cardio') return `${s.km != null ? fmtNum(s.km) : '–'} km${s.sec ? ` · ${fmtDuration(s.sec)}` : ''}`;

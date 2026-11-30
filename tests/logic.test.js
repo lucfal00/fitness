@@ -139,3 +139,20 @@ test('schedaOf and workoutLabel', () => {
   p.deleted = true;                                                                           // history keeps the name
   assert.equal(L.workoutLabel(doc, 'A'), 'Forza · Petto');
 });
+
+test('lastSetsOf: the latest session with a done set of the exercise, any day; the matching side', () => {
+  const S = (id, start, items, o = {}) => ({ id, start, end: start + 1, deleted: false, tpl: 'X', items, ...o });
+  const it = (ex, reps, done = true) => ({ ex, sets: [{ reps, done }] });
+  const doc = { sessions: [
+    S('a', 100, [it('squat', 10), it('curl', 8), it('curl', 9)]),
+    S('b', 200, [it('squat', 12)], { tpl: 'Y' }),
+    S('c', 300, [it('squat', 99, false)]),                                    // nothing done: skipped
+    S('d', 400, [it('squat', 15)], { end: null }),                             // still open
+  ] };
+  assert.equal(L.lastSetsOf(doc, 'squat')[0].reps, 12);
+  assert.equal(L.lastSetsOf(doc, 'squat', { before: 200 })[0].reps, 10);
+  assert.equal(L.lastSetsOf(doc, 'curl', { occ: 1 })[0].reps, 9);
+  assert.equal(L.lastSetsOf(doc, 'curl', { occ: 5 })[0].reps, 8);
+  assert.equal(L.lastSetsOf(doc, 'squat', { except: 'b' })[0].reps, 10);
+  assert.equal(L.lastSetsOf(doc, 'none'), null);
+});

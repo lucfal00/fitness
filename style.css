@@ -681,6 +681,27 @@ body.timer-on main { padding: 0; max-width: none; }
 .tr.has-fig .tr-time { font-size: clamp(2.2rem, min(12vw, 6.5vh), 3.8rem); }
 .tr.has-fig .tr-name { margin-bottom: 0; }
 .tr-hint { margin: 4px 0 0; max-width: 30ch; color: var(--muted); font-size: .88rem; }
+/* guided day: repetitions in the ring, the set under it, «Fatto» / «Via» as the big button */
+.tr-time.reps { align-content: center; gap: 0; line-height: 1; }
+.tr-time.reps small { font-size: .78rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tr-set { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 14px; row-gap: 0; max-width: 34ch;
+  color: var(--text); font-size: .95rem; font-variant-numeric: tabular-nums; }
+.tr-set[hidden] { display: none; }
+.tr-set-acts { display: inline-flex; gap: 4px; }
+.tr-link { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .85rem;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.tr-link:hover, .tr-link:focus-visible { color: var(--text); }
+.tr-play.word { width: auto; min-width: 112px; padding: 0 26px; border-radius: 999px; background: var(--ph); border-color: var(--ph);
+  color: var(--bg); font: inherit; font-size: 1.05rem; font-weight: 600; letter-spacing: .02em; }
+.ed-sub { margin: 0; font-size: .85rem; }
+.ed-row { display: grid; grid-template-columns: 1fr 48px minmax(84px, 110px) 48px; align-items: center; gap: 8px; }
+.ed-lbl { font-weight: 500; }
+.ed-btn { height: 48px; border: 1px solid var(--line); border-radius: 12px; background: none; color: var(--text); font-size: 1.4rem; }
+.ed-val { display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+.ed-val input { width: 100%; min-width: 0; text-align: center; font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.ed-val small { color: var(--muted); }
+.gpart { display: grid; gap: 0; margin-bottom: 12px; }
+.gpart > .btn { margin-top: 4px; }
 .tr-next { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin-top: 2px; color: var(--muted); font-size: .9rem; }
 .tr-next small { font-size: inherit; }
 .tr-next small::after { content: ' ·'; }

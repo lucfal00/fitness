@@ -52,10 +52,18 @@ function shapeOf(doc, id) {
 }
 const isStrength = (shape) => shape === 'reps' || shape === 'repsBody' || shape === 'time';
 
+/** Shape of a draft item: a body exercise by repetitions can be done for seconds in a guided day (`timed`, e.g. squats
+ *  in the warm-up). */
+const itemShape = (doc, it) => (it.timed ? 'time' : shapeOf(doc, it.ex));
+
+/** Template sets all by seconds (none by repetitions). */
+const bySeconds = (sets) => sets.length > 0 && sets.every((s) => s.sec != null && s.reps == null);
+
 // ---- Template <-> draft ---------------------------------------------------
 
 function toRow(s, shape) {
   const w = !!s.w;
+  if (shape === 'repsBody') return { w, reps: s.reps?.[0] != null ? String(s.reps[0]) : '', kg: s.kg != null ? fmtKg(s.kg) : '' };
   if (shape === 'cardio') return { km: s.km != null ? fmtKg(s.km) : '', dur: s.sec ? fmtDuration(s.sec) : '' };
   if (shape === 'sport') return { dur: s.sec ? fmtDuration(s.sec) : '' };
   if (shape === 'time') return { w, sec: s.sec != null ? String(s.sec) : '' };
@@ -73,37 +81,49 @@ function fromTemplate(doc, t, key) {
       })),
     };
   }
+  const guided = t.mode === 'guided';
   return {
-    key, id: t.id, name: t.dayName ?? t.name, mode: 'normal', rounds: '3', roundRest: '60', coolRest: '0',
-    items: t.items.map((it, i) => {
-      const shape = shapeOf(doc, it.ex);
+    key, id: t.id, name: t.dayName ?? t.name, mode: guided ? 'guided' : 'normal', rounds: '3', roundRest: '60', coolRest: '0',
+    items: byPart(t.items.map((it, i) => {
+      const timed = guided && shapeOf(doc, it.ex) === 'repsBody' && bySeconds(it.sets);
+      const shape = timed ? 'time' : shapeOf(doc, it.ex);
+      const part = guided ? it.part ?? 'main' : 'main';
       return {
         ex: it.ex,
-        link: it.group != null && t.items[i + 1]?.group === it.group,
-        rest: it.rest != null ? String(it.rest) : isStrength(shape) ? String(doc.settings.rest) : '',
+        part,
+        timed,
+        link: !guided && it.group != null && t.items[i + 1]?.group === it.group,
+        rest: it.rest != null ? String(it.rest) : isStrength(shape) && part === 'main' ? String(doc.settings.rest) : '',
+        next: it.next != null ? String(it.next) : '',
         note: it.note ?? '',
         sets: it.sets.map((s) => toRow(s, shape)),
       };
-    }),
+    })),
   };
 }
+
+/** Items in warm-up, workout, cool-down order (a stable sort: the order within each part stays). */
+const byPart = (items) => PARTS.flatMap((p) => items.filter((it) => (it.part ?? 'main') === p));
 
 const blank = (key, p) => ({
   key, id: null, name: nextDayName(p.id), items: [],      // same default as the store gives a day saved without a name
   mode: 'normal', rounds: '3', roundRest: '60', coolRest: '0',
 });
 
-function newItem(doc, ex) {
-  const shape = shapeOf(doc, ex);
-  const three = (row) => [0, 1, 2].map(() => ({ ...row }));
+/** Draft item of a normal or guided day; warm-up and cool-down items (guided) get one set and no rest. */
+function newItem(doc, ex, part = 'main') {
+  const timed = part !== 'main' && shapeOf(doc, ex) === 'repsBody';   // warm-up / cool-down: for seconds
+  const shape = timed ? 'time' : shapeOf(doc, ex);
+  const n = part === 'main' ? 3 : 1;
+  const many = (row) => Array.from({ length: n }, () => ({ ...row }));
   const sets = {
-    reps: three({ w: false, reps: '10', kg: '' }),
-    repsBody: three({ w: false, reps: '10', kg: '' }),
-    time: three({ w: false, sec: '30' }),
+    reps: many({ w: false, reps: '10', kg: '' }),
+    repsBody: many({ w: false, reps: '10', kg: '' }),
+    time: many({ w: false, sec: '30' }),
     cardio: [{ km: '', dur: '' }],
     sport: [{ dur: '' }],
   }[shape];
-  return { ex, link: false, rest: isStrength(shape) ? String(doc.settings.rest) : '', note: '', sets };
+  return { ex, part, timed, link: false, rest: isStrength(shape) && part === 'main' ? String(doc.settings.rest) : '', next: '', note: '', sets };
 }
 
 const TIMED_DEFAULTS = { warm: ['60', '0'], main: ['40', '20'], cool: ['60', '0'] };
@@ -114,15 +134,28 @@ function timedItem(ex, part, note = '') {
   return { ex, part, sec, rest, note };
 }
 
-/** Switch the draft between normal and timed, keeping the exercises (with default values) and their notes. */
+/** Switch the draft between normal, guided and timed, keeping the exercises and their notes: normal <-> guided keeps
+ *  the sets (the parts only exist in a guided day); to or from a timed day the values start from the defaults, the parts
+ *  stay (a timed exercise keeps its seconds). */
 function switchMode(doc, d, mode) {
   if (d.mode === mode) return;
-  d.items = d.items.map((it) => (mode === 'timer' ? timedItem(it.ex, 'main', it.note) : { ...newItem(doc, it.ex), note: it.note }));
+  if (mode === 'timer') d.items = d.items.map((it) => timedItem(it.ex, it.part ?? 'main', it.note));
+  else if (d.mode === 'timer') {
+    d.items = byPart(d.items.map((it) => {
+      const part = mode === 'guided' ? it.part : 'main';
+      const x = { ...newItem(doc, it.ex, part), note: it.note };
+      if (itemShape(doc, x) === 'time' && posInt(it.sec)) x.sets.forEach((s) => { s.sec = it.sec; });
+      return x;
+    }));
+  } else {
+    d.items = byPart(d.items.map((it) => (mode === 'guided' ? { ...it, part: it.part ?? 'main', link: false }
+      : it.timed ? { ...newItem(doc, it.ex), note: it.note } : { ...it, part: 'main' })));   // a normal day has no timed reps
+  }
   d.mode = mode;
 }
 
-/** Linked-to-next flags only count between two strength items. */
-const canLink = (doc, items, i) => i < items.length - 1
+/** Linked-to-next flags only count between two strength items of a normal day (a guided day has no supersets). */
+const canLink = (doc, items, i, mode = draft?.mode) => mode !== 'guided' && i < items.length - 1
   && isStrength(shapeOf(doc, items[i].ex)) && isStrength(shapeOf(doc, items[i + 1].ex));
 
 /** Draft set row to a template set, or null when invalid. */
@@ -138,7 +171,7 @@ function toSet(r, shape) {
   return {
     ...(r.w ? { w: true } : {}),
     reps: [reps, reps],                           // one target; stored as [n, n] like older min–max targets
-    ...(shape === 'reps' && r.kg.trim() ? { kg: parseNum(r.kg) } : {}),
+    ...(r.kg?.trim() ? { kg: parseNum(r.kg) } : {}),   // body exercises: ballast or band
   };
 }
 
@@ -151,11 +184,16 @@ function validate(doc, d) {
   if (d.mode === 'timer') return out.concat(validateTimed(doc, d));
   if (!d.items.length) out.push('Aggiungi almeno un esercizio.');
   d.items.forEach((it) => {
-    const shape = shapeOf(doc, it.ex);
+    const shape = itemShape(doc, it);
     const label = resolveExercise(doc, it.ex)?.name ?? 'Esercizio';
+    const guided = d.mode === 'guided';
+    const secs = (v) => isInt(v) && Number(v) <= 3600;
     let msg = '';
-    if (it.rest.trim() && !posInt(it.rest)) msg = 'il recupero deve essere un numero di secondi maggiore di 0.';
-    else if (shape === 'cardio') {
+    if (it.rest.trim() && !(guided ? secs(it.rest) : posInt(it.rest))) {
+      msg = guided ? 'il recupero deve essere da 0 a 3600 secondi.' : 'il recupero deve essere un numero di secondi maggiore di 0.';
+    } else if (guided && it.next?.trim() && !secs(it.next)) {
+      msg = 'la pausa prima del prossimo esercizio deve essere da 0 a 3600 secondi.';
+    } else if (shape === 'cardio') {
       const hasKm = it.sets[0].km.trim();
       const hasDur = it.sets[0].dur.trim();
       if (!hasKm && !hasDur) msg = 'indica distanza e/o durata.';
@@ -169,7 +207,7 @@ function validate(doc, d) {
         if (shape === 'time') {
           if (!posInt(s.sec)) { msg = 'i secondi devono essere maggiori di 0.'; break; }
         } else if (!posInt(s.reps)) { msg = 'le ripetizioni devono essere maggiori di 0.'; break; }
-        else if (s.kg.trim() && shape === 'reps' && !posNum(s.kg)) { msg = 'i kg devono essere maggiori di 0.'; break; }
+        else if (s.kg?.trim() && !posNum(s.kg)) { msg = 'i kg devono essere maggiori di 0.'; break; }
       }
     }
     if (msg) out.push(`${label}: ${msg}`);
@@ -206,12 +244,14 @@ function buildTimed(d) {
 /** Day fields the form edits: name, type and exercises (the look comes from the scheda). */
 function buildFields(doc, d) {
   if (d.mode === 'timer') return buildTimed(d);
+  const guided = d.mode === 'guided';
   let n = 0;
   let cur = null;
-  const items = d.items.map((it, i) => {
-    const shape = shapeOf(doc, it.ex);
-    const linkedPrev = i > 0 && d.items[i - 1].link && canLink(doc, d.items, i - 1);
-    const linked = it.link && canLink(doc, d.items, i);
+  const list = guided ? byPart(d.items) : d.items;
+  const items = list.map((it, i) => {
+    const shape = guided ? itemShape(doc, it) : shapeOf(doc, it.ex);
+    const linkedPrev = i > 0 && list[i - 1].link && canLink(doc, list, i - 1, d.mode);
+    const linked = it.link && canLink(doc, list, i, d.mode);
     let group = null;
     if (linked || linkedPrev) {
       if (!linkedPrev) cur = `g${++n}`;
@@ -220,12 +260,14 @@ function buildFields(doc, d) {
     return {
       ex: it.ex,
       group,
-      ...(it.rest.trim() && isStrength(shape) ? { rest: Number(it.rest) } : {}),
+      ...(guided && it.part !== 'main' ? { part: it.part } : {}),
+      ...(it.rest.trim() && (isStrength(shape) || guided) ? { rest: Number(it.rest) } : {}),
+      ...(guided && it.next?.trim() ? { next: Number(it.next) } : {}),
       note: it.note.trim(),
       sets: it.sets.map((r) => toSet(r, shape)),
     };
   });
-  return { dayName: d.name.trim(), items, mode: 'normal' };
+  return { dayName: d.name.trim(), items, mode: guided ? 'guided' : 'normal' };
 }
 
 // ---- Rendering --------------------------------------------------------------
@@ -248,12 +290,12 @@ function setRows(it, i, shape) {
     const fields = shape === 'time'
       ? input(`${at('sec')} inputmode="numeric" aria-label="Secondi"`, s.sec, 'placeholder="sec"')
       : `${input(`${at('reps')} inputmode="numeric" aria-label="Ripetizioni"`, s.reps, 'placeholder="rip."')}
-         ${shape === 'reps' ? input(`${at('kg')} inputmode="decimal" aria-label="Chilogrammi (facoltativi)"`, s.kg, 'placeholder="kg"') : ''}`;
-    return `<div class="tset n${shape === 'reps' ? 2 : 1}">${lbl}${fields}
+         ${input(`${at('kg')} inputmode="decimal" aria-label="Chilogrammi (facoltativi)"`, s.kg ?? '', 'placeholder="kg"')}`;
+    return `<div class="tset n${shape === 'time' ? 1 : 2}">${lbl}${fields}
       <button type="button" class="icon-btn small" data-act="delset" data-i="${i}" data-s="${j}" aria-label="Rimuovi serie ${j + 1}">✕</button></div>`;
   }).join('');
   const cap = shape === 'time' ? 'Secondi per serie'
-    : shape === 'reps' ? 'Ripetizioni e kg (kg facoltativi)' : 'Ripetizioni';
+    : shape === 'reps' ? 'Ripetizioni e kg (kg facoltativi)' : 'Ripetizioni e kg di gilet o elastico (facoltativi)';
   return `<small class="muted">${cap}</small>${rows}
     <div class="btn-row"><button type="button" class="btn small" data-act="addset" data-i="${i}">+ Serie</button>
       <button type="button" class="btn small" data-act="addwarm" data-i="${i}">+ Riscaldamento</button></div>`;
@@ -261,7 +303,7 @@ function setRows(it, i, shape) {
 
 /** One-line summary of an exercise of a normal day: "3 × 10 · 60 kg · rec. 90 s · superserie". */
 function itemSummary(doc, d, it, i) {
-  const shape = shapeOf(doc, it.ex);
+  const shape = itemShape(doc, it);
   const parts = [];
   if (shape === 'cardio') {
     const r = it.sets[0] ?? {};
@@ -278,6 +320,7 @@ function itemSummary(doc, d, it, i) {
     if (kgs.length) parts.push(`${kgs.join('/')} kg`);
     if (warm) parts.push(`+${warm} risc.`);
     if (it.rest.trim()) parts.push(`rec. ${it.rest} s`);
+    if (d.mode === 'guided' && it.next?.trim()) parts.push(`poi ${it.next} s`);
   }
   const linked = (it.link && canLink(doc, d.items, i)) || (i > 0 && d.items[i - 1].link && canLink(doc, d.items, i - 1));
   if (linked) parts.push('superserie');
@@ -297,19 +340,26 @@ function itemRow(doc, d, it, i) {
 
 function itemCard(doc, d, it, i) {
   const ex = resolveExercise(doc, it.ex);
-  const shape = shapeOf(doc, it.ex);
+  const shape = itemShape(doc, it);
   const n = d.items.length;
   const linkedNext = it.link && canLink(doc, d.items, i);
   const linkedPrev = i > 0 && d.items[i - 1].link && canLink(doc, d.items, i - 1);
   const meta = ex ? exerciseMeta(ex) : 'Esercizio non più disponibile';
+  const guided = d.mode === 'guided';
+  const firstOfPart = i === 0 || (guided && d.items[i - 1].part !== it.part);
+  const lastOfPart = i === n - 1 || (guided && d.items[i + 1].part !== it.part);
+  const restHint = guided && it.part !== 'main' ? '0' : String(doc.settings.rest);
   return `<section class="card tpl-ex ${linkedNext || linkedPrev ? 'grouped' : ''}" data-item="${i}">
     <div class="ex-head"><span class="grow"><b>${esc(ex?.name ?? 'Esercizio rimosso')}</b>
         <small class="muted" style="display:block">${esc(meta)}${linkedNext || linkedPrev ? ' · superserie' : ''}</small></span>
-      <button type="button" class="icon-btn small" data-act="up" data-i="${i}" aria-label="Sposta su" ${i === 0 ? 'disabled' : ''}>↑</button>
-      <button type="button" class="icon-btn small" data-act="down" data-i="${i}" aria-label="Sposta giù" ${i === n - 1 ? 'disabled' : ''}>↓</button>
+      <button type="button" class="icon-btn small" data-act="up" data-i="${i}" aria-label="Sposta su" ${firstOfPart ? 'disabled' : ''}>↑</button>
+      <button type="button" class="icon-btn small" data-act="down" data-i="${i}" aria-label="Sposta giù" ${lastOfPart ? 'disabled' : ''}>↓</button>
       <button type="button" class="icon-btn small" data-act="del" data-i="${i}" aria-label="Rimuovi esercizio">✕</button></div>
+    ${guided && shapeOf(doc, it.ex) === 'repsBody' ? `<label class="switch-row"><span>A tempo (secondi invece di ripetizioni)</span>
+      <span class="switch"><input type="checkbox" data-i="${i}" data-k="timed" ${it.timed ? 'checked' : ''}><span></span></span></label>` : ''}
     ${setRows(it, i, shape)}
-    ${isStrength(shape) ? `<label class="field">Recupero tra le serie (secondi)${input(`data-i="${i}" data-k="rest" inputmode="numeric"`, it.rest, `placeholder="${doc.settings.rest}"`)}</label>` : ''}
+    ${isStrength(shape) ? `<label class="field">Recupero tra le serie (secondi)${input(`data-i="${i}" data-k="rest" inputmode="numeric"`, it.rest, `placeholder="${restHint}"`)}</label>` : ''}
+    ${guided ? `<label class="field">Pausa prima dell’esercizio dopo (secondi, per cambiare attrezzo)${input(`data-i="${i}" data-k="next" inputmode="numeric"`, it.next ?? '', `placeholder="come il recupero"`)}</label>` : ''}
     <label class="field">Nota${input(`data-i="${i}" data-k="note" maxlength="120"`, it.note, 'autocomplete="off"')}</label>
     ${canLink(doc, d.items, i) ? `<label class="switch-row"><span>Unisci al successivo (superserie)</span>
       <span class="switch"><input type="checkbox" data-i="${i}" data-k="link" ${it.link ? 'checked' : ''}><span></span></span></label>` : ''}
@@ -475,6 +525,18 @@ function timedBody(doc, d) {
   }).join('')}`;
 }
 
+const GUIDED_LABELS = { ...PART_LABELS, main: 'Allenamento' };
+
+/** Exercises of a guided day under their three parts, each with its own "+ Aggiungi". */
+function guidedBody(doc, d) {
+  return PARTS.map((part) => {
+    const rows = d.items.map((it, i) => (it.part !== part ? '' : i === d.open ? itemCard(doc, d, it, i) : itemRow(doc, d, it, i))).join('');
+    return `<h2 class="list-title">${GUIDED_LABELS[part]}</h2>
+      <div class="gpart part-${part}">${rows}
+        <button type="button" class="btn block small" data-act="add" data-part="${part}">+ Aggiungi ${part === 'main' ? 'esercizio' : GUIDED_LABELS[part].toLowerCase()}</button></div>`;
+  }).join('');
+}
+
 let pickPart = 'main';
 
 function openPicker() {
@@ -512,6 +574,16 @@ function openPicker() {
 
 function addItem(id) {
   if (!draft) return;
+  if (draft.mode === 'guided') {                  // at the end of its part
+    const it = newItem(getDoc(), id, pickPart);
+    let at = draft.items.length;
+    while (at > 0 && PARTS.indexOf(draft.items[at - 1].part) > PARTS.indexOf(pickPart)) at--;
+    draft.items.splice(at, 0, it);
+    draft.open = at;
+    refresh();
+    document.querySelector(`[data-item="${at}"]`)?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   draft.items.push(draft.mode === 'timer' ? timedItem(id, pickPart) : newItem(getDoc(), id));
   draft.open = draft.items.length - 1;            // a new exercise opens for editing
   refresh();
@@ -543,12 +615,16 @@ export function render(el, ctx) {
     <div class="card form">
       <label class="field">Nome del giorno<input data-f="name" maxlength="40" value="${esc(d.name)}" placeholder="Es. Giorno 1" autocomplete="off"></label>
       <fieldset><legend>Tipo</legend>
-        <div class="btn-row mode-row">${[['normal', 'Normale'], ['timer', 'A tempo']].map(([m, l]) => `<button type="button" class="btn${d.mode === m ? ' primary' : ''}"
+        <div class="btn-row mode-row">${[['normal', 'Normale'], ['guided', 'Guidato'], ['timer', 'A tempo']].map(([m, l]) => `<button type="button" class="btn${d.mode === m ? ' primary' : ''}"
           data-act="mode" data-m="${m}" aria-pressed="${d.mode === m}">${l}</button>`).join('')}</div>
-        <small class="muted">${d.mode === 'timer' ? 'Esercizi, pause e riscaldamento scorrono a tempo, con avvisi sonori.' : 'Serie, ripetizioni e kg.'}</small>
+        <small class="muted">${{
+          timer: 'Esercizi, pause e riscaldamento scorrono a tempo, con avvisi sonori.',
+          guided: 'Serie, ripetizioni e kg, a schermo intero: «Fatto» a fine serie, poi parte il recupero. Riscaldamento e defaticamento scorrono da soli.',
+          normal: 'Serie, ripetizioni e kg.',
+        }[d.mode]}</small>
       </fieldset>
     </div>
-    ${d.mode === 'timer' ? timedBody(doc, d) : `<h2 class="list-title">Esercizi</h2>
+    ${d.mode === 'timer' ? timedBody(doc, d) : d.mode === 'guided' ? guidedBody(doc, d) : `<h2 class="list-title">Esercizi</h2>
     ${d.items.map((it, i) => (i === d.open ? itemCard(doc, d, it, i) : itemRow(doc, d, it, i))).join('')}
     <button type="button" class="btn block" data-act="add" style="margin-bottom:12px">+ Aggiungi esercizio</button>`}
     <div class="card form">
@@ -573,6 +649,12 @@ export function render(el, ctx) {
       const it = d.items[+f.i];
       if (f.k === 'link') {
         it.link = e.target.checked;
+        render(el, ctx);
+        return;
+      }
+      if (f.k === 'timed') {                       // repetitions <-> seconds: same number of sets, default values
+        it.timed = e.target.checked;
+        it.sets = it.sets.map((s) => (it.timed ? { w: !!s.w, sec: '30' } : { w: !!s.w, reps: '10', kg: '' }));
         render(el, ctx);
         return;
       }

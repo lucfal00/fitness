@@ -94,3 +94,29 @@ test('timerSteps: coolRest is the pause after the last round, only when a cool-d
   const noCool = day({ coolRest: 45, items: day().items.filter((it) => it.part !== 'cool') });
   assert.equal(brief(timerSteps(noCool)).at(-1), '2:1:30');
 });
+
+test('guidedSteps: every set of an exercise in a row, rests between, the change pause after, parts in order', async () => {
+  const { guidedSteps, waitsFor, cueText } = await import('../js/interval.js');
+  const set = (o) => ({ w: false, kg: null, reps: null, sec: null, ...o });
+  const items = [
+    { ex: 'squat', rest: 60, next: 90, sets: [set({ reps: 12 }), set({ reps: 12 })] },
+    { ex: 'jj', part: 'warm', sets: [set({ sec: 30 })] },
+    { ex: 'plank', sets: [set({ sec: 45 }), set({ sec: 45 })] },                 // no rest: the default
+    { ex: 'muro', part: 'cool', rest: 0, sets: [set({ sec: 60 })] },
+  ];
+  const s = guidedSteps(items, { rest: 75 });
+  const brief = s.map((x) => (x.type === 'rest' ? `p${x.sec}` : `${x.i}.${x.set}:${x.kind}${x.sec ? x.sec : ''}`));
+  assert.deepEqual(brief, ['1.0:time30', '0.0:reps', 'p60', '0.1:reps', 'p90', '2.0:time45', 'p75', '2.1:time45', 'p75', '3.0:time60']);
+  assert.deepEqual(s.map(waitsFor), ['', 'done', '', 'done', '', 'go', '', 'go', '', '']);   // warm-up / cool-down run alone
+  assert.equal(cueText(s, 3, (i) => items[i].ex), 'Serie 2');
+  assert.equal(cueText(s, 1, (i) => items[i].ex, undefined, 'Allenamento'), 'Allenamento. Prossimo: squat');
+  assert.deepEqual(guidedSteps([{ ex: 'a', sets: [set({ reps: 5 })] }]).map((x) => x.type), ['work']);   // no pause at the end
+});
+
+test('advance: stops at a step that waits for the user, marking the sets done on the way', () => {
+  const steps = [{ type: 'work', i: 0, part: 'warm', sec: 10 }, { type: 'rest', sec: 5 }, { type: 'work', i: 1, kind: 'reps', sec: 0 }, { type: 'rest', sec: 60 }];
+  const r = advance(steps, 0, 0, 100000, (x) => x.kind === 'reps');
+  assert.deepEqual([r.idx, r.held, r.done, r.startedAt], [2, true, [0], 15000]);
+  const free = advance(steps, 0, 0, 12000, (x) => x.kind === 'reps');
+  assert.deepEqual([free.idx, free.held], [1, undefined]);
+});

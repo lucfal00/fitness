@@ -22,8 +22,9 @@ const WEEK_MS = 7 * 864e5;
 
 const tplOf = (doc, id) => (id ? doc.templates.find((t) => t.id === id) ?? null : null);
 const sessionHash = (id) => `#sessione/${encodeURIComponent(id)}`;
-/** Live timed workouts open in the timer, everything else in the session screen. */
-const liveHash = (s) => (s.mode === 'timer' && s.end == null ? `#timer/${encodeURIComponent(s.id)}` : sessionHash(s.id));
+/** Live timed and guided workouts open full screen, everything else in the session screen. */
+const liveHash = (s) => ((s.mode === 'timer' || s.mode === 'guided') && s.end == null
+  ? `#timer/${encodeURIComponent(s.id)}` : sessionHash(s.id));
 
 /** The activity (cardio / sport exercise) a session records, or null for a workout. */
 function activityOf(doc, s) {
@@ -74,7 +75,7 @@ function dayMeta(doc, t, day) {
   const n = t.items.length;
   const r = t.rounds ?? 1;
   return [...(isTimed(t) ? ['A tempo', `${r} ${r === 1 ? 'giro' : 'giri'}`, mins > 0 ? `${mins} min` : '']
-    : [`${n} ${n === 1 ? 'esercizio' : 'esercizi'}`, mins > 0 ? `~${mins} min` : '']), k ? `≈ ${fmtKcal(k)} kcal` : '']
+    : [t.mode === 'guided' ? 'Guidato' : '', `${n} ${n === 1 ? 'esercizio' : 'esercizi'}`, mins > 0 ? `~${mins} min` : '']), k ? `≈ ${fmtKcal(k)} kcal` : '']
     .filter(Boolean).join(' · ');
 }
 

@@ -3,7 +3,7 @@
 
 import { isConcluded } from './logic.js';
 import { resolveExercise } from './library.js';
-import { isTimed, timerMinutes } from './interval.js';
+import { isTimed, timerMinutes, guidedSteps } from './interval.js';
 
 const round1 = (x) => Math.round(x * 10) / 10;
 const round2 = (x) => Math.round(x * 100) / 100;
@@ -124,7 +124,7 @@ function recordsOver(doc, exId, sessions) {
           for (const r of REP_RANGE) if (set.reps >= r && set.kg != null) raise(rec.repMax, r, set.kg);
         }
         if (ex.kind === 'weight' || ex.kind === 'body') raise(rec, 'e1rm', e1rm(load, set.reps));
-        if (ex.kind === 'body' && ex.measure === 'time') raise(rec, 'maxSec', set.sec);
+        if (ex.kind === 'body' && (ex.measure === 'time' || set.reps == null)) raise(rec, 'maxSec', set.sec ?? null);   // also old timed sets
         if (ex.kind === 'body' && ex.measure !== 'time') raise(rec, 'maxReps', set.reps);
         if (ex.kind === 'sport') raise(rec, 'maxSec', set.sec);
         if (ex.kind === 'cardio') {
@@ -211,6 +211,12 @@ export function pace(sec, km) {
 /** Estimated duration of a template in minutes, rounded to 5 (§6.9); a timed day gives its exact length. */
 export function estimateMinutes(doc, template, restDefault) {
   if (isTimed(template)) return timerMinutes(template);
+  if (template.mode === 'guided') {                // set by set: the pauses, the timed sets and ~3.5 s a repetition
+    const items = template.items.map((it) => ({ ...it, sets: it.sets.map((s) => ({ reps: s.reps?.[0] ?? null, sec: s.sec ?? null })) }));
+    const sec = guidedSteps(items, { rest: restDefault }).reduce((a, x) => a
+      + (x.kind === 'reps' ? Math.max(20, 3.5 * (items[x.i].sets[x.set].reps ?? 10)) : x.sec), 0);
+    return sec ? Math.max(1, Math.round(sec / 60)) : 0;
+  }
   const blocks = []; // strength groups: arrays of items; cardio/sport: { sec }
   let prevGroup = null;
   for (const it of template.items) {

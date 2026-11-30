@@ -403,7 +403,7 @@ function openSetSheet(i, j) {
   const set = it?.sets[j];
   if (!set) return;
   const ex = resolveExercise(getDoc(), it.ex);
-  const shape = shapeOf(ex);
+  const shape = shapeOf(ex, cur());
   const dis = isReadOnly() ? 'disabled' : '';
   const n = it.sets.slice(0, j + 1).filter((x) => !x.w).length;
   const { box, close } = openSheet(`
@@ -679,7 +679,7 @@ export function render(el, { doc, param, refresh: appRefresh }) {
     location.replace('#oggi');
     return;
   }
-  if (s.mode === 'timer' && s.end == null) {            // a live timed workout runs in its own screen
+  if ((s.mode === 'timer' || s.mode === 'guided') && s.end == null) {   // a live timed / guided workout: its own screen
     location.replace(`#timer/${encodeURIComponent(s.id)}`);
     return;
   }

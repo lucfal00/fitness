@@ -67,8 +67,8 @@ test('store: mutations, session lifecycle, import failure', async () => {
     [[60, 8, false], [60, 8, false], [70, 5, false]]);
   s.discardSession(again);
   const other = s.saveTemplate({ name: 'Other', items: [{ ex: 'lib_panca_piana', sets: [{ reps: [12, 12] }] }] });
-  const o = s.startSession({ tpl: other });                     // another day: no memory of the first one
-  assert.deepEqual(s.getDoc().sessions.find((x) => x.id === o).items[0].sets.map((x) => [x.kg, x.reps]), [[null, 12]]);
+  const o = s.startSession({ tpl: other });                     // another day: the exercise starts from the last time too
+  assert.deepEqual(s.getDoc().sessions.find((x) => x.id === o).items[0].sets.map((x) => [x.kg, x.reps]), [[60, 8]]);
   s.discardSession(o);
   const pid = s.addPastSession({ date: '2026-10-01', tpl: tid, minutes: 45 });
   const past = s.getDoc().sessions.find((x) => x.id === pid);

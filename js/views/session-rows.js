@@ -2,7 +2,7 @@
 // No DOM access, no storage (testable in Node).
 import { resolveExercise } from '../library.js';
 import { pace } from '../metrics.js';
-import { isConcluded } from '../logic.js';
+import { lastSetsOf } from '../logic.js';
 import { esc, fmtKg, fmtDuration, parseNum } from '../ui.js';
 
 // ---- Fields -----------------------------------------------------------------
@@ -17,10 +17,11 @@ export const FIELDS = {
   int: { key: 'rpe', unit: 'intensità', mode: 'decimal', label: 'Intensità' },
 };
 
-/** 'weight' | 'reps' (body by reps) | 'time' (body by time) | 'cardio' | 'sport'. */
-export function shapeOf(ex) {
+/** 'weight' | 'reps' (body by reps) | 'time' (body by time) | 'cardio' | 'sport'. In a timed workout ("A tempo") every
+ *  body exercise was done for seconds, also one now counted by repetitions. */
+export function shapeOf(ex, session = null) {
   if (!ex) return 'weight';
-  if (ex.kind === 'body') return ex.measure === 'time' ? 'time' : 'reps';
+  if (ex.kind === 'body') return ex.measure === 'time' || session?.mode === 'timer' ? 'time' : 'reps';
   return ex.kind === 'cardio' || ex.kind === 'sport' ? ex.kind : 'weight';
 }
 
@@ -132,7 +133,7 @@ function runOf(items, i) {
  */
 export function restAfter(doc, session, i, j) {
   const items = session.items;
-  if (!isStrength(shapeOf(resolveExercise(doc, items[i].ex)))) return 0;
+  if (!isStrength(shapeOf(resolveExercise(doc, items[i].ex), session))) return 0;
   const [a, b] = runOf(items, i);
   let last = i;
   for (let k = a; k <= b; k++) if (items[k].sets[j]) last = k;
@@ -202,16 +203,13 @@ export function warmIndex(item) {
 
 // ---- Previous values ----------------------------------------------------------
 
-/** Sets of exId in the latest concluded session of the same day (template) before `session` (by start); null if none
- *  or for a free workout. Other days and schede are never looked at. */
-export function lastSets(doc, session, exId) {
-  if (session.tpl == null) return null;
-  let last = null;
-  for (const o of doc.sessions) {
-    if (!isConcluded(o) || o.tpl !== session.tpl || o.id === session.id || o.start >= session.start) continue;
-    if (o.items.some((it) => it.ex === exId) && (!last || o.start > last.start)) last = o;
-  }
-  return last ? last.items.find((it) => it.ex === exId).sets : null;
+/** Sets of item i's exercise the last time it was done before `session` (any day or scheda; with the exercise twice in
+ *  the session, the matching occurrence); null if never. */
+export function lastSets(doc, session, i) {
+  const exId = session.items[i]?.ex;
+  if (exId == null) return null;
+  const occ = session.items.slice(0, i).filter((it) => it.ex === exId).length;
+  return lastSetsOf(doc, exId, { occ, before: session.start, except: session.id });
 }
 
 /** Previous set matching set j: same position among warm-ups or among working sets. */
@@ -244,23 +242,29 @@ export function prevText(shape, p) {
 
 /**
  * View context for the builders:
- * { doc, s (session), ro (read-only), prev: Map exId -> sets|null, notes: Set of item indexes with the note open }.
+ * { doc, s (session), ro (read-only), prev: previous sets per item index (or null), notes: Set of item indexes with
+ * the note open }.
  */
 export function viewContext(doc, s, ro, notes) {
-  const prev = new Map();
-  for (const it of s.items) if (!prev.has(it.ex)) prev.set(it.ex, lastSets(doc, s, it.ex));
+  const prev = s.items.map((_, i) => lastSets(doc, s, i));
   return { doc, s, ro, prev, notes };
 }
 
-const shapeAt = (c, i) => shapeOf(resolveExercise(c.doc, c.s.items[i].ex));
+/** Shape of an item: a body exercise by repetitions done for seconds (warm-up of a guided day) shows seconds. */
+function itemShape(ex, s, it) {
+  const shape = shapeOf(ex, s);
+  return shape === 'reps' && it.sets.length && it.sets.every((x) => x.reps == null && x.sec != null) ? 'time' : shape;
+}
+
+const shapeAt = (c, i) => itemShape(resolveExercise(c.doc, c.s.items[i].ex), c.s, c.s.items[i]);
 
 /** Muted line of a set row: previous values, suggestion tag, RPE, pace. */
 export function infoHtml(c, i, j) {
   const it = c.s.items[i];
   const set = it.sets[j];
   const shape = shapeAt(c, i);
-  const p = prevSet(c.prev.get(it.ex), it.sets, j);
-  const text = p ? prevText(shape, p) : '';
+  const p = prevSet(c.prev[i], it.sets, j);
+  const text = p ? prevText(shape, p) || prevText(p.reps == null && p.sec != null ? 'time' : 'reps', p) : '';
   const out = [`<span class="prev"><span class="sr-only">Ultima volta: </span>${text ? esc(text) : '–'}</span>`];
   if (set.tag) out.push(`<span class="tag">↑ ${esc(set.tag)}</span>`);
   if (set.rpe != null && shape !== 'sport') out.push(`<span>RPE ${esc(set.rpe)}</span>`);
@@ -301,7 +305,7 @@ export function rowHtml(c, i, j) {
 export function cardHtml(c, i, label) {
   const it = c.s.items[i];
   const ex = resolveExercise(c.doc, it.ex);
-  const shape = shapeOf(ex);
+  const shape = itemShape(ex, c.s, it);
   const dis = c.ro ? 'disabled' : '';
   const showNote = it.note || c.notes.has(i);
   return `<section class="card ex-card${label ? ' grouped' : ''}" data-i="${i}">

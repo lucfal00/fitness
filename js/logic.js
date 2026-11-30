@@ -138,6 +138,19 @@ export function lastSessionOf(doc, tplId, except = null) {
   return last;
 }
 
+/** Sets of exercise exId in the latest concluded session (any day or scheda, by start) that has a done set of it,
+ *  started before `before` and other than session `except`; with the same exercise twice in a session (two sides) the
+ *  occ-th occurrence (0-based), else the first. null if none. */
+export function lastSetsOf(doc, exId, { occ = 0, before = Infinity, except = null } = {}) {
+  let best = null;
+  for (const s of concluded(doc)) {
+    if (s.id === except || s.start >= before || (best && s.start <= best.start)) continue;
+    const its = s.items.filter((it) => it.ex === exId && it.sets.some((x) => x.done));
+    if (its.length) best = { start: s.start, sets: (its[occ] ?? its[0]).sets };
+  }
+  return best ? best.sets : null;
+}
+
 /** Day (template id) of the scheda trained most recently, or null. */
 export function lastDayOf(doc, p) {
   let last = null;
