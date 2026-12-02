@@ -80,7 +80,10 @@
 /* ---- Base ----------------------------------------------------------- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }   /* no zoom on a double tap; pinch still works */
+html { -webkit-text-size-adjust: 100%; }
+/* no zoom on a double tap, pinch still works: on iPhone it counts on the element tapped (touch-action is not inherited);
+   :where() keeps it weaker than any rule that sets its own touch-action */
+:where(*) { touch-action: manipulation; }
 body {
   margin: 0;
   background: var(--bg);
@@ -390,7 +393,13 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 
 /* ---- Live session --------------------------------------------------- */
-.sess-head { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; min-height: 44px; }
+/* stays on top while scrolling: pulled up over main's top padding (status bar) and out to its side padding */
+.sess-head {
+  display: flex; align-items: center; gap: 12px; min-height: 44px;
+  position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line);
+  margin: calc(-1 * (env(safe-area-inset-top) + 12px)) -16px 12px;
+  padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+}
 .sess-head .grow { flex: 1; min-width: 0; }
 .sess-head h1 {                                           /* "Scheda · Giorno" can be long: up to two lines */
   font-size: 1.3rem; line-height: 1.2; overflow: hidden; overflow-wrap: anywhere;
@@ -452,6 +461,26 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .check.on { background: transparent; border-color: var(--ok); color: var(--ok); }
 @media (max-width: 400px) {
   .ex-card { padding: 10px; }
+}
+/* A concluded session (recap): smaller rows, steppers and checks, one line per set when it fits. */
+.ex-cards.compact { gap: 8px; }
+.compact .ex-card { padding: 8px 10px; }
+.compact .ex-card .ex-head h2 { font-size: 1rem; }
+.compact .set-row { padding: 1px 2px; gap: 0 6px; grid-template-columns: minmax(0, 1fr) auto 30px; grid-template-areas: "head fld chk"; }
+.compact .set-row.done { background: color-mix(in srgb, var(--ok) 4%, transparent); border-radius: 8px; }
+.compact .set-head { min-height: 32px; gap: 4px; }
+.compact .set-head .lbl { width: 18px; }
+.compact .set-head .info { font-size: .72rem; }
+.compact .stepper button { width: 28px; height: 28px; border-radius: 8px; font-size: .95rem; }
+.compact .stepper .val { width: 2.4em; min-height: 30px; }
+.compact .stepper .val.wide { width: 3.2em; }
+.compact .stepper .val input { font-size: 16px; padding: 0; }
+.compact .stepper .val small { font-size: .6rem; }
+.compact .check { width: 28px; height: 28px; border-width: 1.5px; font-size: .85rem; }
+.compact .ex-foot { margin-top: 4px; }
+.compact .ex-foot .btn { min-height: 32px; padding: 4px 10px; font-size: .8rem; }
+@media (max-width: 340px) {
+  .compact .set-row { grid-template-columns: minmax(0, 1fr) 30px; grid-template-areas: "head chk" "fld fld"; }
 }
 
 /* Summary (finish sheet, concluded session). */

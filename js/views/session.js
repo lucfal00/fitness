@@ -168,7 +168,7 @@ function draw() {
     </header>
     ${ro ? '<div class="card notice"><p>Modalità sola lettura: le modifiche non vengono salvate.</p></div>' : ''}
     ${s.items.length ? '' : `<div class="card empty"><p class="muted">${s.tpl ? 'Nessun esercizio.' : 'Allenamento libero: aggiungi il primo esercizio.'}</p></div>`}
-    <div class="ex-cards">${s.items.map((_, i) => cardHtml(rc, i, labels[i])).join('')}</div>
+    <div class="ex-cards${live ? '' : ' compact'}">${s.items.map((_, i) => cardHtml(rc, i, labels[i])).join('')}</div>
     <button type="button" class="btn block" data-act="add" ${ro ? 'disabled' : ''}>+ Aggiungi esercizio</button>
     ${live ? '' : concludedCard(doc, s, ro)}
     <button type="button" class="btn danger block sess-discard" data-act="discard" ${ro ? 'disabled' : ''}>${live ? 'Scarta allenamento' : 'Elimina allenamento'}</button>`;

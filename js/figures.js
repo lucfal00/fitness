@@ -260,6 +260,26 @@ Object.assign(FIGURES, {
       [102, 30.4, 100, 42.2, 96, 76, 94.5, 54, 107.5, 52.8, 93.9, 53.7, 106.9, 53.2, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120],
       [102, 30.4, 100, 42.2, 96, 76, 112.9, 43.6, 125.9, 44.9, 112.8, 44.2, 125.7, 46, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120],
       [102, 30.4, 100, 42.2, 96, 76, 112.9, 43.6, 125.9, 44.9, 112.8, 44.2, 125.7, 46, 104.9, 97.2, 108, 120, 89, 97.9, 82, 120]] },
+  // crunch: lying, knees bent and feet on the floor, hands crossed on the chest (nothing behind the head, no weight on
+  // the hands); the shoulder blades lift off the floor and come back down
+  crunch: { view: 'side', rig: true, cycle: true, ms: 900, tempo: [1, 0.4, 1.4], k: [
+    [28.2, 111.6, 40, 114, 74, 114.5, 53, 108, 64, 110, 53, 108, 64, 110, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5],
+    [33.4, 93, 43.2, 100.1, 74, 114.5, 57.5, 100, 66.7, 106.4, 57.5, 100, 66.7, 106.4, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5],
+    [33.4, 93, 43.2, 100.1, 74, 114.5, 57.5, 100, 66.7, 106.4, 57.5, 100, 66.7, 106.4, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5]] },
+  // overhead triceps extension, standing: band under the back foot, up behind the back to the wrist cuffs; upper arms
+  // still beside the head, the forearms go up from behind the head
+  estensione_tricipiti_elastico: { view: 'side', rig: true, cycle: true, ms: 900, tempo: [1, 0.4, 1.5],
+    props: { ties: [['Fb', ['P', -6, 0]], [['P', -6, 0], ['N', -6, 2]], [['N', -6, 2], 'Wa'], [['N', -6, 2], 'Wb']], wrist: true }, k: [
+      [98, 28.2, 100, 40, 100, 74, 104.2, 27.65, 95.3, 37, 104.2, 27.65, 95.3, 37, 103.5, 97, 108, 120, 95.5, 97, 90, 120],
+      [98, 28.2, 100, 40, 100, 74, 104.2, 27.65, 103.8, 14.75, 104.2, 27.65, 103.8, 14.75, 103.5, 97, 108, 120, 95.5, 97, 90, 120],
+      [98, 28.2, 100, 40, 100, 74, 104.2, 27.65, 103.8, 14.75, 104.2, 27.65, 103.8, 14.75, 103.5, 97, 108, 120, 95.5, 97, 90, 120]] },
+  // lying triceps extension: band tied low to the bed leg behind the head, to the wrist cuffs; upper arms still and
+  // pointing up, the forearms go from beside the head to straight up
+  estensione_tricipiti_sdraiato: { view: 'side', rig: true, cycle: true, ms: 900, tempo: [1, 0.4, 1.5],
+    props: { bench: { x0: -6, x1: 14, y: 98 }, ties: [[[13, 118], 'Wa'], [[13, 118], 'Wb']], wrist: true }, k: [
+      [28.2, 111.6, 40, 114, 74, 114.5, 38.5, 101.1, 26.1, 104.9, 38.5, 101.1, 26.1, 104.9, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5],
+      [28.2, 111.6, 40, 114, 74, 114.5, 38.5, 101.1, 37, 88.2, 38.5, 101.1, 37, 88.2, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5],
+      [28.2, 111.6, 40, 114, 74, 114.5, 38.5, 101.1, 37, 88.2, 38.5, 101.1, 37, 88.2, 88, 96.5, 94.7, 118.5, 88, 96.5, 94.7, 118.5]] },
   // band fly (front view), same band around the upper back to the wrist cuffs: arms open to the sides at chest height,
   // elbows a little bent, then the hands come together in front of the chest (the arms point forward, so they look short)
   croci_elastico: { view: 'front', cycle: true, ms: 1000, tempo: [1, 0.4, 1.5],
